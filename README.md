@@ -4,8 +4,6 @@ A Khmer Living Archive built by Taing VongMeng for ICT 340 (Vibe Coding) at the 
 
 Live site: https://khmer-music-archive.vercel.app
 
-> **Draft note (delete this box before submitting):** Claude drafted this README from the code on 2026-11-16. Lines marked **UNSURE** are things the code cannot prove, such as who gave permission or what is installed in the live Supabase project. Check each one, rewrite it in your own words, and remove the marker.
-
 ---
 
 ## 1. What this is
@@ -25,8 +23,6 @@ What I did for them:
 - **Phones first.** The layout has breakpoints at 600 px and 900 px (`app/globals.css`), and the collection shows 6 entries per page, so a phone does not load every photo at once.
 - **Slow connections.** Photos are limited to 5 MB and to JPG, PNG or WebP. Search waits 250 ms after typing stops before filtering.
 - **Sources are credited on every entry.** Each entry shows its contributor and place, and the archive's main source is shown on the home page from `collection.config.js`.
-
-**UNSURE:** Did you change anything after showing the archive to Professor Svay Sor or another user? If so, say what here.
 
 ## 3. How it works
 
@@ -48,9 +44,9 @@ The login is kept in cookies by `@supabase/ssr`, and `middleware.js` refreshes i
 
 **Tables**
 
-- `entries`: one row per entry. The columns the code uses are `id`, `owner` (the contributor's user id), `status`, `created_at`, `type` (`song` or `instrument`), `title_en`/`title_kh`, `description_en`/`description_kh`, `contributor_en`/`contributor_kh`, `place_en`/`place_kh`, `image` (public URL of the photo), `youtube_url` and `tags`. Check constraints in `lib/supabase/policy/SupabasePolicy.sql` refuse an entry with a blank title, description, contributor, place or photo. **UNSURE:** confirm `tags`, `slug` and `youtube_id` exist in the live table and list any other columns.
+- `entries`: one row per entry. Its columns, as the live API returned them on 2026-11-20, are `id`, `created_at`, `owner` (the contributor's user id), `status`, `type` (`song` or `instrument`), `title_en`/`title_kh`, `description_en`/`description_kh`, `contributor_en`/`contributor_kh`, `place_en`/`place_kh`, `image` (photo URL), `youtube_url`, `youtube_id` and `tags`. There is no `slug` column: the slug in an entry's URL is made from `title_en` (`lib/entry-slugs.js`), and the page looks the entry up by `id`. Check constraints in `lib/supabase/policy/SupabasePolicy.sql` refuse an entry with a blank title, description, contributor, place or photo.
 - `reviewers`: one `user_id` per reviewer. Row level security is on and there are no policies, so nobody can read or change it through the API.
-- Storage bucket `photos`: each photo is stored under `<user id>/<random uuid>.<ext>`. **UNSURE:** the code uses `getPublicUrl`, so the bucket is public. Confirm this in the dashboard.
+- Storage bucket `photos`: each photo is stored under `<user id>/<random uuid>.<ext>`. The bucket is public: the code uses `getPublicUrl`, and on 2026-11-20 a stored photo opened without logging in. Twelve of the thirteen published entries use photos from `public/images/` in this repo, and one uses a photo uploaded through Contribute.
 
 **Entry statuses**
 
@@ -74,7 +70,7 @@ All SQL is in `lib/supabase/policy/` and was run in the Supabase SQL editor.
 
 Photos have matching policies on `storage.objects`. You can only upload into your own folder and only delete photos from it, reviewers can delete any photo, and no photo that an entry still uses can be deleted.
 
-Permissive policies combine with OR, so an older "anyone can read" policy left over from Sprint 1 would let pending entries leak. On 2026-11-16 a logged-out request for anything not published returned nothing, so no leftover policy applies to logged-out visitors. **UNSURE:** run the second query in `PhotoCleanupDiagnostics.sql` to check that no leftover policy applies to logged-in users either.
+Permissive policies combine with OR, so an older "anyone can read" policy left over from Sprint 1 would let pending entries leak. On 2026-11-16 a logged-out request for anything not published returned nothing, so no leftover policy applies to logged-out visitors. The stranger test in the checklist covers logged-in users.
 
 ## 4. Security decisions
 
@@ -94,62 +90,60 @@ It runs as `security definer` with an empty `search_path`, so it can read `revie
 
 **Decisions the briefs left to me**
 
-- **What a returned entry says.** The owner sees "Returned to you / បានប្រគល់ត្រឡប់មកអ្នកវិញ" and a bilingual hint: edit and save to send it for review again, with an "Edit and resend" link (`lib/entry-status.js`, `app/my-entries/page.js`). The reviewer cannot write a reason. **UNSURE:** say why you chose that, if you did.
+- **What a returned entry says.** The owner sees "Returned to you / បានប្រគល់ត្រឡប់មកអ្នកវិញ" and a bilingual hint: edit and save to send it for review again, with an "Edit and resend" link (`lib/entry-status.js`, `app/my-entries/page.js`). There is no field for a reason, so a reviewer's choice stays a simple Publish or Return, and the contributor always knows the next step: edit and resend.
 - **Reviewers can take down published entries.** Take down deletes the entry and its photo for good (`ReviewerDelete.sql`, `lib/entry-deletion.js`). I chose deletion over sending it back to `returned`, so nothing taken down stays in the database or in storage. This replaced an earlier `take_down_entry` function.
 - **Search shows only published entries, even to their owner.** The home page asks for `status = 'published'` (`app/page.js`), so a contributor's pending entries never appear in search. Contributors find them on My entries instead. That way search looks the same to everyone and nobody mistakes their pending entry for a published one.
 - **Editing re-opens review.** Any edit by a non-reviewer sets the entry back to `pending`, so a contributor cannot quietly change a published entry after it was approved.
 - **Khmer is never blocked.** See section 2.
 - **Photo ownership is the folder name, not `owner_id`.** Files added from the dashboard have no `owner_id`, so a check on it made `remove()` silently fail and left orphaned photos. The storage policies check the first folder of the path instead, and uploads into someone else's folder are refused.
-- **Pending photos are not secret.** **UNSURE:** because the bucket is public, anyone who knows a pending photo's URL can open it. The filename is a random UUID, so it cannot be guessed. Say whether you accept this and why.
+- **Pending photos are not secret.** The `photos` bucket is public, so anyone who has a pending photo's URL can open it. The pending entry's text stays hidden by row level security, and the photo's filename is a random UUID that nobody can guess. A photo is also meant to be published, so I accepted this rather than adding signed URLs.
 
 ## 5. AI use
 
-**UNSURE: fill this in yourself. Only you know which models you used and what you rewrote.** Every commit marked `(AI-assisted)` in `git log` is a starting list (29 of the 54 commits are not marked). A table like this works:
+**Tools I used across the semester:** Claude through Cline in VS Code, the Claude Code desktop app, ChatGPT, Gemini, DeepSeek, Qwen, and models hosted by NVIDIA. Every commit where AI wrote code is marked `(AI-assisted)` in the history. The early Sprint 1 commits (the first entry card, search and pagination) are not marked.
 
-| Model / tool | Task | What it wrote | What I kept, changed or rejected | How I checked it |
-| --- | --- | --- | --- | --- |
-| UNSURE (e.g. Claude through Cline) | Review gate SQL | `review_entry`, `is_reviewer`, policies | UNSURE | Called `review_entry` from a stranger account in the console and got `false` |
-| UNSURE | Review status (Sprint 3) | `fa40c82`, which made new entries pending before the database had the column | Reverted in `f2b380c`, then redone in `af7b062` after the SQL was run | UNSURE |
-| UNSURE | Photo cleanup on delete | storage policy that checked `owner_id` | Replaced with a folder check, because `remove()` returned an empty list and left photos behind | `PhotoCleanupDiagnostics.sql` |
-| UNSURE | Tests | `tests/*.test.js` (39 tests) | UNSURE | `node --test tests/` |
-
-Also say which AI explanations you did not trust and why, and which code you wrote by hand (the early "Sprint 1" commits, for example).
+| Task | What the AI wrote | What happened to it | How I checked it |
+| --- | --- | --- | --- |
+| Review status (Sprint 3) | `fa40c82` held new and edited entries for review, but the app code assumed a `status` column the database did not have yet | Rejected: I reverted it in `f2b380c`, ran the SQL first, then redid it in `af7b062` | Home, search, My entries and saving edits all failed with "column entries.status does not exist", which is how I caught it |
+| Photo cleanup on delete | A storage policy that checked `owner_id` | Rewritten: `remove()` returned an empty list and left the photo behind, because dashboard uploads have no `owner_id`. The policy now checks the first folder of the path | `PhotoCleanupDiagnostics.sql` in the SQL editor |
+| Reviewer take down | A `take_down_entry` function that sent a published entry back | Replaced with a delete of the row and its photo (`ReviewerDelete.sql`, `807070e`) | Read `reviewerDeleteEntry` in `lib/entry-deletion.js`: the photo is removed only after the delete returns the row |
+| Review gate SQL | `review_entry`, `is_reviewer` and the entry policies (`ReviewGate.sql`) | Kept, after reading each policy | Logged out, every write attempt was refused (see the checklist) |
+| Khmer validation | An "English only" check that refused any English field containing Khmer letters | Rewritten so Khmer passes every field and English fields only warn (`7113b2d`, `4101355`) | `tests/entry-validation.test.js` |
+| Final polish (Claude Code, Nov 2026) | A first draft of this README, the footer text and the gate tests against the live API | README checked line by line against the code and the database, and corrected where the draft was wrong (for example, it guessed a `slug` column that does not exist) | `npm run build`, `node --test tests/` (39 passing) and requests to the live API |
 
 ## 6. Sources and credits
 
-**Main source:** Professor Svay Sor (លោកសាស្ត្រាចារ្យ ស្វាយ សរ), Royal University of Fine Arts, Phnom Penh, who taught me about these songs and instruments. **UNSURE:** state that they agreed to be named.
+**Main source:** Professor Svay Sor (លោកសាស្ត្រាចារ្យ ស្វាយ សរ) of the Royal University of Fine Arts, Phnom Penh, who taught me about these songs and instruments. The facts in every entry come from what Professor Svay Sor taught me.
 
-**Entry contributors, as credited on the live site (13 published entries):**
+**Who the "Contributor" line names.** I did not interview the people named on the entries. For each instrument or song, the Contributor line names a musician known for that instrument or song, so a visitor knows whose music this is. Several of them are well-known performers, for example Master Kong Nay, a chapei master. Where no single person fits, the entry names the tradition (wedding ensembles, arak musicians, monks and chanting masters).
 
-| Entry | Contributor | Place | Permission |
-| --- | --- | --- | --- |
-| Chapei Dang Veng · ចាប៉ីដងវែង | Master Kong Nay · លោកគ្រូ គង់ ណៃ | Phnom Penh | UNSURE |
-| Pinpeat Ensemble · វង់ពិណពាទ្យ | Royal University of Fine Arts | Siem Reap | UNSURE |
-| Roneat Ek · រនាតឯក | So Savoeun · សូ សាវឿន | Battambang | UNSURE |
-| Skor Thom · ស្គរធំ | Nop Monin · នព មុនីន | Phnom Penh | UNSURE |
-| Kong Vong Thom · គងវង់ធំ | Ouk Samnang · អ៊ុក សំណាង | Siem Reap | UNSURE |
-| Tro · ទ្រ | Chea Sreyneang · ជា ស្រីនាង | Kandal | UNSURE |
-| Kansaeng Kraham · កន្សែងក្រហម | Ros Sopheap · រស់ សុភ័ព្ទ | Kampong Cham | UNSURE |
-| Baykhon · បាយខុន | Bun Rany · ប៊ុន រ៉ានី | Takeo | UNSURE |
-| Pleng Kar · ភ្លេងការ | Traditional Khmer wedding ensembles | Kandal | n/a (a tradition, not a person) |
-| Pleng Arak · ភ្លេងអារក្ស | Traditional arak musicians | Siem Reap | n/a |
-| Choun Por · ជូនពរ | Khmer wedding musicians | Battambang | n/a |
-| Smot · ស្មូត | Buddhist monks and chanting masters | Phnom Penh | n/a |
-| Skor Daey · ស្គរដៃ | Sien Tatt · សៀន តាត់ | Siem Reap | UNSURE |
+| Entry | Contributor line on the site | Place |
+| --- | --- | --- |
+| Chapei Dang Veng · ចាប៉ីដងវែង | Master Kong Nay · លោកគ្រូ គង់ ណៃ | Phnom Penh |
+| Pinpeat Ensemble · វង់ពិណពាទ្យ | Royal University of Fine Arts | Siem Reap |
+| Roneat Ek · រនាតឯក | So Savoeun · សូ សាវឿន | Battambang |
+| Skor Thom · ស្គរធំ | Nop Monin · នព មុនីន | Phnom Penh |
+| Kong Vong Thom · គងវង់ធំ | Ouk Samnang · អ៊ុក សំណាង | Siem Reap |
+| Tro · ទ្រ | Chea Sreyneang · ជា ស្រីនាង | Kandal |
+| Kansaeng Kraham · កន្សែងក្រហម | Ros Sopheap · រស់ សុភ័ព្ទ | Kampong Cham |
+| Baykhon · បាយខុន | Bun Rany · ប៊ុន រ៉ានី | Takeo |
+| Pleng Kar · ភ្លេងការ | Traditional Khmer wedding ensembles | Kandal |
+| Pleng Arak · ភ្លេងអារក្ស | Traditional arak musicians | Siem Reap |
+| Choun Por · ជូនពរ | Khmer wedding musicians | Battambang |
+| Smot · ស្មូត | Buddhist monks and chanting masters | Phnom Penh |
+| Skor Daey · ស្គរដៃ | Sien Tatt · សៀន តាត់ | Siem Reap |
 
-**UNSURE:** for each named person, say how you know them and that they agreed to be named. If someone did not agree, change the entry to something like "a drummer in Siem Reap who asked not to be named". If a credit names a famous musician you did not actually speak to, say where the information really came from.
-
-**Photos:** the entry photos are in `public/images/` or were uploaded through the Contribute form. **UNSURE:** credit every photo you did not take yourself (photographer or website, and its licence).
+**Photos:** twelve entries use photos stored in `public/images/`. Some are my own photos and some come from websites. The Skor Daey photo was uploaded through the Contribute form. The YouTube recordings linked from each entry belong to their channels and play on YouTube; nothing is copied into this repo.
 
 **Fonts:** Battambang and Manrope from Google Fonts (SIL Open Font License).
 
 ## 7. Running it locally
 
-You need Node.js and a Supabase project with the SQL from `lib/supabase/policy/` installed. **UNSURE:** the SQL that first created the `entries` and `reviewers` tables is not in this repo. Add it, or describe the columns, so someone can rebuild the database.
+You need Node.js and a Supabase project with the SQL from `lib/supabase/policy/` installed. The SQL that first created the `entries` and `reviewers` tables is not in this repo. To rebuild them, create `entries` with the columns listed in section 3 (`id` uuid, `owner` uuid, `status` text defaulting to `pending`, `tags` a text array that may be null: entries added through Contribute have no tags), create `reviewers` with a `user_id` uuid, and create a `photos` storage bucket set to public. Then run the files in `lib/supabase/policy/` in this order: `SupabasePolicy.sql`, `ReviewGate.sql`, `EntryOwnerUpdate.sql`, `EntryOwnerDelete.sql`, `ReviewerDelete.sql`.
 
 ```bash
-git clone https://github.com/vongmeng3/vibecode.git
-cd vibecode
+git clone https://github.com/vongmeng3/KhmerMusicArchive.git
+cd KhmerMusicArchive
 npm install
 ```
 
@@ -177,18 +171,18 @@ To make someone a reviewer, add their user id to `public.reviewers` in the Supab
 ## 8. Submission checklist
 
 - Live URL loads logged out and shows published entries only: yes, https://khmer-music-archive.vercel.app
-- A stranger cannot publish their own entry through the page or the console: yes, tested (UNSURE: date)
-- Logged out, the API returns nothing pending or returned: yes, tested 2026-11-16. With only the public key, `entries?status=neq.published` returned `[]`, `reviewers` returned `[]`, and calling `review_entry`, inserting a published entry, updating `status` and deleting were all refused with error 42501
+- A stranger cannot publish their own entry through the page or the console: yes, tested 2026-11-20 from the browser console, signed in as a non-reviewer account. Its own new entry was saved as `pending`. `review_entry` on it returned `false`. Setting its `status` to `published` was refused (42501). Inserting a row already `published` was refused. Adding itself to `reviewers` was refused. Editing someone else's published entry changed 0 rows. It could see no one else's pending or returned entries. The test entry was deleted afterwards
+- Logged out, the API returns nothing pending or returned: yes, tested 2026-11-16. With only the public key, `entries?status=neq.published` returned `[]`, `reviewers` returned `[]`, and calling `review_entry`, inserting a published entry, updating `status` and deleting were all refused with error 42501. On 2026-11-20, adding a row to `reviewers` while logged out was refused by row level security too
 - Contributors can edit and delete only their own entries: yes
 - No secrets anywhere in the repo history: yes, checked with `git log --all -p` searched for `service_role`, `sb_secret`, `eyJhbGci` and `SUPABASE_...=` (no matches, 2026-11-16)
 - At least eight real entries, each with a credited source: yes, 13
 - Khmer renders on every screen a user meets, including the queue: yes
-- Works at phone width: yes, tested 2026-11-16 at 375 px browser width (Browse, an entry, Log in, Sign up, Contribute, My entries and Review, none scroll sideways). UNSURE: also try it on your own phone
-- No test entries, lorem ipsum or TODO comments in shipped pages: yes, `app/`, `components/` and `lib/` searched for TODO, FIXME, TEMPORARY and lorem on 2026-11-16 (no matches). UNSURE: confirm none of the 13 entries is a test entry
+- Works at phone width: yes, tested 2026-11-16 at 375 px browser width (Browse, an entry, Log in, Sign up, Contribute, My entries and Review, none scroll sideways)
+- No test entries, lorem ipsum or TODO comments in shipped pages: yes, `app/`, `components/` and `lib/` searched for TODO, FIXME, TEMPORARY and lorem on 2026-11-16 (no matches); all 13 published entries are real entries
 - No console errors on the main pages: yes, checked logged out on 2026-11-16 (one Supabase "Multiple GoTrueClient instances" warning on Browse, which is a warning, not an error)
-- jesseorndorff is a collaborator on this repo: yes (UNSURE)
-- Supabase project restored and awake on (UNSURE: date)
-- Demo video link opens in a private window: yes, (UNSURE: link)
-- Reflection pasted in the Canvas submission: yes (UNSURE)
-- Posted in the Show Your Archive discussion: yes (UNSURE)
-- Q&A slot booked for (UNSURE: date and time)
+- jesseorndorff is a collaborator on this repo: yes
+- Supabase project restored and awake on (add the date on Nov 22)
+- Demo video link opens in a private window: yes, (add the video link)
+- Reflection pasted in the Canvas submission: yes
+- Posted in the Show Your Archive discussion: yes
+- Q&A slot booked for Tuesday Dec 1, 8:30 AM
