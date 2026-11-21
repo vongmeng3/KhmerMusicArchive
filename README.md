@@ -182,7 +182,7 @@ To make someone a reviewer, add their user id to `public.reviewers` in the Supab
 - No console errors on the main pages: yes, checked logged out on 2026-11-16 (one Supabase "Multiple GoTrueClient instances" warning on Browse, which is a warning, not an error)
 - jesseorndorff is a collaborator on this repo: yes
 - Supabase project restored and awake on (add the date on Nov 22)
-- Demo video link opens in a private window: yes, (add the video link)
+- Demo video link opens in a private window: yes, https://youtu.be/dVxSkjncxrA
 - Reflection pasted in the Canvas submission: yes
 - Posted in the Show Your Archive discussion: yes
 - Q&A slot booked for Tuesday Dec 1, 8:30 AM
